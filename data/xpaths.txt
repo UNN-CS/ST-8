@@ -1,0 +1,10 @@
+Задание №2 — XPath ключевых элементов (www.papercdcase.com)
+
+Artist:     //input[@name='artist']
+Title:      //input[@name='title']
+Tracks:     //input[starts-with(@name,'track')]
+Type Paper: //input[@name='template' and @value='origami']
+Type Jewel: //input[@name='template' and @value='jewel']
+Paper Letter: //input[@name='size' and @value='letter']
+Paper A4:     //input[@name='size' and @value='a4']
+Submit:     //input[@name='submit']
