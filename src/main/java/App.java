@@ -20,101 +20,111 @@ public class App {
                 "webdriver.chrome.driver",
                 "C:\\Users\\aa\\Downloads\\chromedriver-win64\\chromedriver-win64\\chromedriver.exe");
 
-        ChromeOptions options = new ChromeOptions();
-        options.setAcceptInsecureCerts(true);
+        ChromeOptions browserSettings = new ChromeOptions();
+        browserSettings.setAcceptInsecureCerts(true);
 
-        String downloadPath = System.getProperty("user.dir") + "\\result";
+        String storageFolder = System.getProperty("user.dir") + "\\result";
 
-        Map<String, Object> prefs = new HashMap<>();
+        Map<String, Object> userPreferences = new HashMap<>();
 
-        prefs.put("download.default_directory", downloadPath);
-        prefs.put("download.prompt_for_download", false);
-        prefs.put("download.directory_upgrade", true);
-        prefs.put("plugins.always_open_pdf_externally", true);
-        prefs.put("profile.default_content_settings.popups", 0);
+        userPreferences.put("download.default_directory", storageFolder);
+        userPreferences.put("download.prompt_for_download", false);
+        userPreferences.put("download.directory_upgrade", true);
+        userPreferences.put("plugins.always_open_pdf_externally", true);
+        userPreferences.put("profile.default_content_settings.popups", 0);
 
-        options.setExperimentalOption("prefs", prefs);
-        options.addArguments("--remote-allow-origins=*");
+        browserSettings.setExperimentalOption("prefs", userPreferences);
+        browserSettings.addArguments("--remote-allow-origins=*");
 
-        WebDriver driver = new ChromeDriver(options);
+        WebDriver webNavigator = new ChromeDriver(browserSettings);
 
-        driver.manage().timeouts()
+        webNavigator.manage().timeouts()
                 .implicitlyWait(Duration.ofSeconds(30));
 
         try {
-            driver.get("https://www.papercdcase.com");
+            webNavigator.get("https://www.papercdcase.com");
 
-            List<String> lines = Files.readAllLines(Paths.get("data/data.txt"));
+            List<String> fileEntries = Files.readAllLines(Paths.get("data/data.txt"));
 
-            String artist = lines.get(0);
-            String album = lines.get(1);
-            WebElement artistField = driver.findElement(By.xpath(
+            String performerName = fileEntries.get(0);
+            String recordTitle = fileEntries.get(1);
+            
+            WebElement performerInput = webNavigator.findElement(By.xpath(
                     "/html/body/table[2]/tbody/tr/td[1]/div/form/table/tbody/tr[1]/td[2]/input"));
 
-            artistField.sendKeys(artist);
-            WebElement titleField = driver.findElement(By.xpath(
+            performerInput.sendKeys(performerName);
+            
+            WebElement albumInput = webNavigator.findElement(By.xpath(
                     "/html/body/table[2]/tbody/tr/td[1]/div/form/table/tbody/tr[2]/td[2]/input"));
 
-            titleField.sendKeys(album);
+            albumInput.sendKeys(recordTitle);
 
-            for (int i = 3; i < lines.size(); i++) {
+            for (int idx = 3; idx < fileEntries.size(); idx++) {
 
-                int trackNumber = i - 2;
+                int trackPosition = idx - 2;
 
-                WebElement trackField = driver.findElement(By.xpath(
+                WebElement songField = webNavigator.findElement(By.xpath(
                         "/html/body/table[2]/tbody/tr/td[1]/div/form/table/tbody/tr[3]/td[2]/table/tbody/tr/td[1]/table/tbody/tr["
-                                + trackNumber +
+                                + trackPosition +
                                 "]/td[2]/input"));
 
-                trackField.sendKeys(lines.get(i));
+                songField.sendKeys(fileEntries.get(idx));
             }
 
-            WebElement jewelCase = driver.findElement(By.xpath(
+            WebElement caseTypeOption = webNavigator.findElement(By.xpath(
                     "/html/body/table[2]/tbody/tr/td[1]/div/form/table/tbody/tr[4]/td[2]/input[2]"));
 
-            jewelCase.click();
-            WebElement a4Radio = driver.findElement(By.xpath(
+            caseTypeOption.click();
+            
+            WebElement paperSizeOption = webNavigator.findElement(By.xpath(
                     "/html/body/table[2]/tbody/tr/td[1]/div/form/table/tbody/tr[5]/td[2]/input[2]"));
 
-            a4Radio.click();
-            WebElement submitButton = driver.findElement(By.xpath(
+            paperSizeOption.click();
+            
+            WebElement generateButton = webNavigator.findElement(By.xpath(
                     "/html/body/table[2]/tbody/tr/td[1]/div/form/p/input"));
 
-            submitButton.click();
+            generateButton.click();
+            
             Thread.sleep(5000);
-            boolean downloaded = false;
-            for (int i = 0; i < 60; i++) {
-                File folder = new File("result");
-                File[] files = folder.listFiles();
-                boolean hasCrdownload = false;
-                if (files != null) {
-                    for (File file : files) {
-                        if (file.getName().endsWith(".crdownload")) {
-                            hasCrdownload = true;
+            
+            boolean isDownloadCompleted = false;
+            
+            for (int attempt = 0; attempt < 60; attempt++) {
+                File targetFolder = new File("result");
+                File[] existingFiles = targetFolder.listFiles();
+                boolean hasTempFile = false;
+                
+                if (existingFiles != null) {
+                    for (File currentFile : existingFiles) {
+                        if (currentFile.getName().endsWith(".crdownload")) {
+                            hasTempFile = true;
                         }
                     }
-                    if (!hasCrdownload) {
-                        for (File file : files) {
+                    
+                    if (!hasTempFile) {
+                        for (File currentFile : existingFiles) {
 
-                            if (file.getName().endsWith(".pdf")) {
+                            if (currentFile.getName().endsWith(".pdf")) {
 
-                                File newFile = new File("result/cd.pdf");
+                                File finalDocument = new File("result/cd.pdf");
 
-                                if (newFile.exists()) {
-                                    newFile.delete();
+                                if (finalDocument.exists()) {
+                                    finalDocument.delete();
                                 }
 
-                                boolean renamed = file.renameTo(newFile);
-                                if (renamed) {
+                                boolean isRenamed = currentFile.renameTo(finalDocument);
+                                if (isRenamed) {
                                     System.out.println("PDF saved: result/cd.pdf");
-                                    downloaded = true;
+                                    isDownloadCompleted = true;
                                 }
                                 break;
                             }
                         }
                     }
                 }
-                if (downloaded) {
+                
+                if (isDownloadCompleted) {
                     break;
                 }
                 Thread.sleep(1000);
@@ -122,7 +132,7 @@ public class App {
         } catch (Exception e) {
             e.printStackTrace();
         } finally {
-            driver.quit();
+            webNavigator.quit();
         }
     }
 }
