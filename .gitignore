@@ -6,3 +6,5 @@ target/
 .settings/
 *.class
 page.html
+*.crdownload
+result/papercdcase.pdf
