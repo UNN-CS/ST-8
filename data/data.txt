@@ -1,16 +1,16 @@
-Artist: Velvet Coast
-Title: Echo Chamber
+Artist: Midnight Arcade
+Title: Neon District
 
 Tracks:
-Harbor Lights
-Dry Season
-Silver Tide
-Night Frequency
-Coastal Static
-Low Voltage
-Parallel Lines
-Glass Horizon
-Afterglow
-Signal Drift
-Open Water
-Final Transmission
+City Pulse
+Electric Rain
+Side Street
+Ghost Frequency
+Late Shift
+Chrome Avenue
+Static Bloom
+Underpass
+Signal Fire
+Night Circuit
+Glass Echo
+Terminal Glow
