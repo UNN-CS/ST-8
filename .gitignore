@@ -1,0 +1,53 @@
+# Compiled class files
+*.class
+target/
+
+# IDE files
+.idea/
+*.iml
+*.iws
+*.ipr
+.DS_Store
+.vscode/
+.settings/
+.project
+.classpath
+
+# Log files
+*.log
+
+# Maven
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# IntelliJ IDEA
+*.iml
+.idea/
+out/
+.idea_modules/
+*.swp
+*.swo
+
+# ChromeDriver/EdgeDriver logs
+chromedriver.log
+geckodriver.log
+msedgedriver.log
+*.log
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# Temporary files
+*.tmp
+*.bak
+
+# Selenium temporary folders
+scoped_dir*
