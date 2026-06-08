@@ -28,329 +28,291 @@ import org.openqa.selenium.support.ui.WebDriverWait;
 
 public class App {
 
-    private static final String PAPER_CD_HTTP  = "http://www.papercdcase.com";
-    private static final String PAPER_CD_HTTPS = "https://www.papercdcase.com";
-    private static final Path   SOURCE_TXT     = Paths.get("data", "data.txt");
-    private static final Path   SAVE_FOLDER    = Paths.get("result");
-    private static final Path   TARGET_PDF     = SAVE_FOLDER.resolve("cd.pdf");
+    private static final String HOST_PLAIN = "http://www.papercdcase.com";
+    private static final String HOST_SECURE = "https://www.papercdcase.com";
+    private static final Path DATA_PATH = Paths.get("data", "data.txt");
+    private static final Path RESULT_DIR = Paths.get("result");
+    private static final Path PDF_OUTPUT = RESULT_DIR.resolve("cd.pdf");
 
     public static void main(String[] args) {
-        System.setProperty("webdriver.chrome.driver",
-            "C:\\WebDrivers\\chromedriver.exe");
-
-        WebDriver session = null;
+        System.setProperty("webdriver.chrome.driver", "C:\\WebDrivers\\chromedriver.exe");
+        WebDriver browser = null;
         try {
-            DiscMetadata metadata = DiscMetadata.load(SOURCE_TXT);
-            Files.createDirectories(SAVE_FOLDER);
-
-            session = ChromeLauncher.start();
-            WebSiteAccess.navigate(session);
-            CoverFormWorker.fillFields(session, metadata);
-            CoverFormWorker.applySettings(session);
-
-            Files.deleteIfExists(TARGET_PDF);
-            CoverFormWorker.submitForm(session);
-            ResultSaver.persist(session);
-
-            System.out.printf("PDF saved: %s%n",
-                TARGET_PDF.toAbsolutePath());
-        } catch (Exception e) {
-            System.err.printf("Failed: %s%n", e);
+            AlbumPayload payload = AlbumPayload.parse(DATA_PATH);
+            Files.createDirectories(RESULT_DIR);
+            browser = BrowserSession.open();
+            SiteOpener.go(browser);
+            FormActions.enterAlbumData(browser, payload);
+            FormActions.pickCaseOptions(browser);
+            Files.deleteIfExists(PDF_OUTPUT);
+            FormActions.triggerGeneration(browser);
+            PdfHandler.store(browser);
+            System.out.printf("PDF saved: %s%n", PDF_OUTPUT.toAbsolutePath());
+        } catch (Exception failure) {
+            System.err.printf("Failed: %s%n", failure);
         } finally {
-            if (session != null) {
-                session.quit();
+            if (browser != null) {
+                browser.quit();
             }
         }
     }
 
-    static final class UiInteraction {
+    static final class DomTools {
 
-        private UiInteraction() { }
+        private DomTools() { }
 
-        static WebElement findFirst(WebDriver drv, By... locators) {
-            WebDriverWait wait = new WebDriverWait(drv, Duration.ofSeconds(10));
-            for (By locator : locators) {
+        static WebElement resolve(WebDriver driver, By... candidates) {
+            WebDriverWait waiter = new WebDriverWait(driver, Duration.ofSeconds(10));
+            for (By candidate : candidates) {
                 try {
-                    return wait.until(
-                        ExpectedConditions.presenceOfElementLocated(locator));
-                } catch (Exception ex) {
-                    // try next locator
-                }
+                    return waiter.until(ExpectedConditions.presenceOfElementLocated(candidate));
+                } catch (Exception ignored) { }
             }
-            throw new NoSuchElementException(
-                "None of the fallback selectors matched");
+            throw new NoSuchElementException("Element not found among provided selectors");
         }
 
-        static void typeInto(WebElement input, String text) {
-            input.clear();
-            input.sendKeys(text);
+        static void writeText(WebElement field, String value) {
+            field.clear();
+            field.sendKeys(value);
         }
 
-        static void clickSafely(WebDriver drv, WebElement node) {
+        static void press(WebDriver driver, WebElement target) {
             try {
-                node.click();
-            } catch (ElementClickInterceptedException ex) {
-                ((JavascriptExecutor) drv).executeScript(
-                    "arguments[0].click();", node);
+                target.click();
+            } catch (ElementClickInterceptedException blocked) {
+                ((JavascriptExecutor) driver).executeScript("arguments[0].click();", target);
             }
         }
 
-        static void selectRadio(WebDriver drv, WebElement option) {
-            if (!option.isSelected()) {
-                clickSafely(drv, option);
+        static void ensureChecked(WebDriver driver, WebElement toggle) {
+            if (!toggle.isSelected()) {
+                press(driver, toggle);
             }
         }
     }
 
-    static final class ChromeLauncher {
+    static final class BrowserSession {
 
-        private ChromeLauncher() { }
+        private BrowserSession() { }
 
-        static WebDriver start() {
-            return new ChromeDriver(prepareChromeSettings());
+        static WebDriver open() {
+            return new ChromeDriver(buildOptions());
         }
 
-        private static ChromeOptions prepareChromeSettings() {
-            Map<String, Object> downloadPrefs = new HashMap<>();
-            downloadPrefs.put("download.default_directory",
-                SAVE_FOLDER.toAbsolutePath().toString());
-            downloadPrefs.put("download.prompt_for_download", false);
-            downloadPrefs.put("download.directory_upgrade", true);
-            downloadPrefs.put(
-                "profile.default_content_setting_values.automatic_downloads", 1);
-            downloadPrefs.put("plugins.always_open_pdf_externally", true);
-            downloadPrefs.put("safebrowsing.enabled", true);
+        private static ChromeOptions buildOptions() {
+            Map<String, Object> prefs = new HashMap<>();
+            prefs.put("download.default_directory", RESULT_DIR.toAbsolutePath().toString());
+            prefs.put("download.prompt_for_download", false);
+            prefs.put("download.directory_upgrade", true);
+            prefs.put("profile.default_content_setting_values.automatic_downloads", 1);
+            prefs.put("plugins.always_open_pdf_externally", true);
+            prefs.put("safebrowsing.enabled", true);
 
-            ChromeOptions settings = new ChromeOptions();
-            settings.setAcceptInsecureCerts(true);
-            settings.setExperimentalOption("prefs", downloadPrefs);
-            return settings;
+            ChromeOptions opts = new ChromeOptions();
+            opts.setAcceptInsecureCerts(true);
+            opts.setExperimentalOption("prefs", prefs);
+            return opts;
         }
     }
 
-    static final class WebSiteAccess {
+    static final class SiteOpener {
 
-        private WebSiteAccess() { }
+        private SiteOpener() { }
 
-        static void navigate(WebDriver drv) {
+        static void go(WebDriver driver) {
             try {
-                drv.get(PAPER_CD_HTTP);
-            } catch (Exception ex) {
-                drv.get(PAPER_CD_HTTPS);
+                driver.get(HOST_PLAIN);
+            } catch (Exception primaryFailed) {
+                driver.get(HOST_SECURE);
             }
         }
     }
 
-    static final class CoverFormWorker {
+    static final class FormActions {
 
-        private CoverFormWorker() { }
+        private FormActions() { }
 
-        static void fillFields(WebDriver drv, DiscMetadata meta) {
-            UiInteraction.typeInto(UiInteraction.findFirst(drv,
+        static void enterAlbumData(WebDriver driver, AlbumPayload payload) {
+            DomTools.writeText(DomTools.resolve(driver,
                 By.name("artist"),
                 By.id("artist"),
                 By.cssSelector("input[name*='artist' i]"),
                 By.xpath("//td[contains(., 'Artist')]/following::input[1]"),
-                By.xpath("//input[1]")), meta.artist());
+                By.xpath("//input[1]")), payload.performer());
 
-            UiInteraction.typeInto(UiInteraction.findFirst(drv,
+            DomTools.writeText(DomTools.resolve(driver,
                 By.name("title"),
                 By.id("title"),
                 By.cssSelector("input[name*='title' i]"),
                 By.xpath("//td[contains(., 'Title')]/following::input[1]"),
-                By.xpath("//input[2]")), meta.title());
+                By.xpath("//input[2]")), payload.albumName());
 
-            List<String> songs = meta.tracks();
-            for (int i = 0; i < songs.size(); i++) {
-                UiInteraction.typeInto(
-                    UiInteraction.findFirst(drv, buildTrackLocators(i + 1)),
-                    songs.get(i));
+            List<String> items = payload.songTitles();
+            for (int idx = 0; idx < items.size(); idx++) {
+                int trackNum = idx + 1;
+                DomTools.writeText(DomTools.resolve(driver, trackSelectors(trackNum)), items.get(idx));
             }
         }
 
-        static void applySettings(WebDriver drv) {
-            UiInteraction.selectRadio(drv, UiInteraction.findFirst(drv,
+        static void pickCaseOptions(WebDriver driver) {
+            DomTools.ensureChecked(driver, DomTools.resolve(driver,
                 By.cssSelector("input[value='jewel']"),
                 By.cssSelector("input[value='Jewel']"),
-                By.xpath("//input[contains(translate(@value,"
-                    + "'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),"
-                    + "'jewel')]"),
+                By.xpath("//input[contains(translate(@value,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'jewel')]"),
                 By.xpath("//label[contains(., 'Jewel')]/input"),
                 By.xpath("//input[contains(following-sibling::text(), 'Jewel')]")));
 
-            UiInteraction.selectRadio(drv, UiInteraction.findFirst(drv,
+            DomTools.ensureChecked(driver, DomTools.resolve(driver,
                 By.cssSelector("input[value='a4']"),
                 By.cssSelector("input[value='A4']"),
-                By.xpath("//input[contains(translate(@value,"
-                    + "'abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ'),"
-                    + "'A4')]"),
+                By.xpath("//input[contains(translate(@value,'abcdefghijklmnopqrstuvwxyz','ABCDEFGHIJKLMNOPQRSTUVWXYZ'),'A4')]"),
                 By.xpath("//label[contains(., 'A4')]/input")));
 
             try {
-                UiInteraction.selectRadio(drv, UiInteraction.findFirst(drv,
+                DomTools.ensureChecked(driver, DomTools.resolve(driver,
                     By.cssSelector("input[name*='save' i]"),
                     By.cssSelector("input[name*='force' i]"),
                     By.xpath("//input[contains(., 'Force')]"),
-                    By.xpath("//input[contains(translate(@name,"
-                        + "'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),"
-                        + "'force')]"),
+                    By.xpath("//input[contains(translate(@name,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'force')]"),
                     By.xpath("//input[contains(@name, 'save')]")));
-            } catch (NoSuchElementException ex) {
-                // optional checkbox — skip if absent
-            }
+            } catch (NoSuchElementException missing) { }
         }
 
-        static void submitForm(WebDriver drv) {
-            WebElement actionBtn = UiInteraction.findFirst(drv,
+        static void triggerGeneration(WebDriver driver) {
+            WebElement submitControl = DomTools.resolve(driver,
                 By.cssSelector("input[type='submit']"),
                 By.cssSelector("button[type='submit']"),
-                By.xpath("//input[contains(translate(@value,"
-                    + "'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),"
-                    + "'create')]"),
-                By.xpath("//input[contains(translate(@value,"
-                    + "'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),"
-                    + "'generate')]"),
-                By.xpath("//button[contains(translate(.,"
-                    + "'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),"
-                    + "'create')]"));
-            UiInteraction.clickSafely(drv, actionBtn);
+                By.xpath("//input[contains(translate(@value,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'create')]"),
+                By.xpath("//input[contains(translate(@value,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'generate')]"),
+                By.xpath("//button[contains(translate(.,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz'),'create')]"));
+            DomTools.press(driver, submitControl);
         }
 
-        private static By[] buildTrackLocators(int number) {
+        private static By[] trackSelectors(int n) {
             return new By[] {
-                By.name("track" + number),
-                By.name("track_" + number),
-                By.name("tracks" + number),
-                By.id("track" + number),
-                By.xpath("//input[@name='track[]'][" + number + "]"),
-                By.xpath("//td[contains(., '" + number + "')]/following::input[1]"),
-                By.xpath("//input[" + (number + 2) + "]")
+                By.name("track" + n),
+                By.name("track_" + n),
+                By.name("tracks" + n),
+                By.id("track" + n),
+                By.xpath("//input[@name='track[]'][" + n + "]"),
+                By.xpath("//td[contains(., '" + n + "')]/following::input[1]"),
+                By.xpath("//input[" + (n + 2) + "]")
             };
         }
     }
 
-    static final class ResultSaver {
+    static final class PdfHandler {
 
-        private ResultSaver() { }
+        private PdfHandler() { }
 
-        static void persist(WebDriver drv)
-                throws IOException, InterruptedException {
-            Path downloaded = waitForFile(SAVE_FOLDER, Duration.ofSeconds(30));
-
-            if (downloaded != null && !downloaded.equals(TARGET_PDF)) {
-                Files.move(downloaded, TARGET_PDF, StandardCopyOption.REPLACE_EXISTING);
+        static void store(WebDriver driver) throws IOException, InterruptedException {
+            Path acquired = pollDirectory(RESULT_DIR, Duration.ofSeconds(30));
+            if (acquired != null && !acquired.equals(PDF_OUTPUT)) {
+                Files.move(acquired, PDF_OUTPUT, StandardCopyOption.REPLACE_EXISTING);
                 return;
             }
-            if (downloaded != null) {
+            if (acquired != null) {
                 return;
             }
-            if (extractFromPage(drv)) {
+            if (pullFromLinks(driver)) {
                 return;
             }
-            throw new IOException(
-                "PDF was not downloaded or found at generated URL");
+            throw new IOException("PDF was not downloaded or found at generated URL");
         }
 
-        private static Path waitForFile(Path dir, Duration timeout)
+        private static Path pollDirectory(Path folder, Duration limit)
                 throws IOException, InterruptedException {
-            long until = System.currentTimeMillis() + timeout.toMillis();
-            while (System.currentTimeMillis() < until) {
-                Path pdf = locatePdf(dir);
-                if (pdf != null) {
-                    return pdf;
+            long deadline = System.currentTimeMillis() + limit.toMillis();
+            while (System.currentTimeMillis() < deadline) {
+                Path match = firstPdf(folder);
+                if (match != null) {
+                    return match;
                 }
                 Thread.sleep(500);
             }
             return null;
         }
 
-        private static Path locatePdf(Path dir) throws IOException {
-            if (!Files.isDirectory(dir)) {
+        private static Path firstPdf(Path folder) throws IOException {
+            if (!Files.isDirectory(folder)) {
                 return null;
             }
-            try (DirectoryStream<Path> stream =
-                    Files.newDirectoryStream(dir, "*.pdf")) {
-                for (Path entry : stream) {
-                    if (!entry.getFileName().toString().endsWith(".crdownload")) {
-                        return entry;
+            try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder, "*.pdf")) {
+                for (Path file : entries) {
+                    if (!file.getFileName().toString().endsWith(".crdownload")) {
+                        return file;
                     }
                 }
             }
             return null;
         }
 
-        private static boolean extractFromPage(WebDriver drv) throws IOException {
-            List<String> urls = new ArrayList<>();
-            urls.add(drv.getCurrentUrl());
-
-            for (WebElement link : drv.findElements(By.tagName("a"))) {
-                String href = link.getAttribute("href");
-                if (href != null && !href.isEmpty()) {
-                    urls.add(href);
+        private static boolean pullFromLinks(WebDriver driver) throws IOException {
+            List<String> candidates = new ArrayList<>();
+            candidates.add(driver.getCurrentUrl());
+            for (WebElement anchor : driver.findElements(By.tagName("a"))) {
+                String link = anchor.getAttribute("href");
+                if (link != null && !link.isEmpty()) {
+                    candidates.add(link);
                 }
             }
-
-            for (String url : urls) {
-                if (url == null || url.startsWith("data:")) {
+            for (String candidate : candidates) {
+                if (candidate == null || candidate.startsWith("data:")) {
                     continue;
                 }
-                if (downloadFromUrl(url)) {
+                if (fetchRemote(candidate)) {
                     return true;
                 }
             }
             return false;
         }
 
-        private static boolean downloadFromUrl(String url) throws IOException {
-            URLConnection connection = new URL(url).openConnection();
-            connection.setConnectTimeout(10_000);
-            connection.setReadTimeout(10_000);
-
-            String contentType = connection.getContentType();
-            String urlLower = url.toLowerCase();
-            boolean looksLikePdf = urlLower.contains(".pdf")
-                || urlLower.contains("pdf")
-                || (contentType != null && contentType.toLowerCase().contains("pdf"));
-
-            if (!looksLikePdf) {
+        private static boolean fetchRemote(String address) throws IOException {
+            URLConnection conn = new URL(address).openConnection();
+            conn.setConnectTimeout(10_000);
+            conn.setReadTimeout(10_000);
+            String mime = conn.getContentType();
+            String lowered = address.toLowerCase();
+            boolean pdfLike = lowered.contains(".pdf")
+                || lowered.contains("pdf")
+                || (mime != null && mime.toLowerCase().contains("pdf"));
+            if (!pdfLike) {
                 return false;
             }
-
-            Files.copy(connection.getInputStream(), TARGET_PDF,
-                StandardCopyOption.REPLACE_EXISTING);
-            return Files.exists(TARGET_PDF) && Files.size(TARGET_PDF) > 0;
+            Files.copy(conn.getInputStream(), PDF_OUTPUT, StandardCopyOption.REPLACE_EXISTING);
+            return Files.exists(PDF_OUTPUT) && Files.size(PDF_OUTPUT) > 0;
         }
     }
 
-    record DiscMetadata(String artist, String title, List<String> tracks) {
+    record AlbumPayload(String performer, String albumName, List<String> songTitles) {
 
-        private static final int MAX_TRACKS = 18;
+        private static final int TRACK_LIMIT = 18;
 
-        static DiscMetadata load(Path path) throws IOException {
-            List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
-            String artistName = "";
-            String albumTitle = "";
-            List<String> songList = new ArrayList<>();
-            boolean inTrackSection = false;
+        static AlbumPayload parse(Path file) throws IOException {
+            List<String> raw = Files.readAllLines(file, StandardCharsets.UTF_8);
+            String performer = "";
+            String albumName = "";
+            List<String> songTitles = new ArrayList<>();
+            boolean readingTracks = false;
 
-            for (String line : lines) {
-                String value = line.trim();
-                if (value.isEmpty()) {
+            for (String row : raw) {
+                String trimmed = row.trim();
+                if (trimmed.isEmpty()) {
                     continue;
                 }
-                if (value.startsWith("Artist:")) {
-                    artistName = value.substring("Artist:".length()).trim();
-                    inTrackSection = false;
-                } else if (value.startsWith("Title:")) {
-                    albumTitle = value.substring("Title:".length()).trim();
-                    inTrackSection = false;
-                } else if (value.equals("Tracks:")) {
-                    inTrackSection = true;
-                } else if (inTrackSection && songList.size() < MAX_TRACKS) {
-                    songList.add(value.replaceFirst("^\\d+\\.\\s*", ""));
+                if (trimmed.startsWith("Artist:")) {
+                    performer = trimmed.substring("Artist:".length()).trim();
+                    readingTracks = false;
+                } else if (trimmed.startsWith("Title:")) {
+                    albumName = trimmed.substring("Title:".length()).trim();
+                    readingTracks = false;
+                } else if (trimmed.equals("Tracks:")) {
+                    readingTracks = true;
+                } else if (readingTracks && songTitles.size() < TRACK_LIMIT) {
+                    songTitles.add(trimmed.replaceFirst("^\\d+\\.\\s*", ""));
                 }
             }
-            return new DiscMetadata(artistName, albumTitle, songList);
+            return new AlbumPayload(performer, albumName, songTitles);
         }
     }
 }

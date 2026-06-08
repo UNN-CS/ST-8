@@ -1,16 +1,19 @@
-Artist: Midnight Arcade
-Title: Neon District
+Artist: Velvet Horizon
+Title: Amber Skylines
 
 Tracks:
-City Pulse
-Electric Rain
-Side Street
-Ghost Frequency
-Late Shift
-Chrome Avenue
-Static Bloom
-Underpass
-Signal Fire
-Night Circuit
-Glass Echo
-Terminal Glow
+Dawn Relay
+Copper Wire
+Fading Meridian
+River Static
+Pale Lantern
+Drift Chamber
+Low Voltage
+Mirage Loop
+Hollow Signal
+Silver Transit
+Afterglow Unit
+Quiet Voltage
+Northbound Echo
+Glass Meridian
+Final Relay
