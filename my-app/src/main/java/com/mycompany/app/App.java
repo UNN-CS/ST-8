@@ -27,5 +27,15 @@ public class App {
         options.addArguments("--ignore-certificate-errors");
 
         WebDriver driver = new ChromeDriver(options);
+
+        // чтение данных из data
+        List<String> lines = Files.readAllLines(Paths.get("data/data.txt"));
+
+        String artist = lines.get(0);
+        String title = lines.get(1);
+
+        System.out.println("Artist: " + artist);
+        System.out.println("Title: " + title);
+        System.out.println("Tracks count: " + (lines.size() - 2));
     }
 }
