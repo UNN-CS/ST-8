@@ -37,5 +37,17 @@ public class App {
         System.out.println("Artist: " + artist);
         System.out.println("Title: " + title);
         System.out.println("Tracks count: " + (lines.size() - 2));
+
+        driver.get("http://www.papercdcase.com");
+
+        Thread.sleep(3000);
+
+        driver.findElement(By.xpath("/html/body/table[2]/tbody/tr/td[1]/div/form/table/tbody/tr[1]/td[2]/input")).sendKeys(artist);
+        driver.findElement(By.xpath("/html/body/table[2]/tbody/tr/td[1]/div/form/table/tbody/tr[2]/td[2]/input")).sendKeys(title);
+
+        for (int i = 0; i < lines.size() - 2; i++) {
+            String trackXPath = "//input[@name='track" + (i + 1) + "']";
+            driver.findElement(By.xpath(trackXPath)).sendKeys(lines.get(i + 2));
+        }
     }
 }
